@@ -2,6 +2,8 @@ package model
 
 import (
 	"database/sql/driver"
+	"encoding/json"
+	"fmt"
 )
 
 // StringList 把 []string 以 JSON 文本形式存进单个字段（SQLite 没有数组类型）。
@@ -15,7 +17,11 @@ type StringList []string
 // 提示：需要 import "encoding/json"
 func (s StringList) Value() (driver.Value, error) {
 	// TODO: 在这里补完
-	return "[]", nil
+	if len(s) == 0 {
+		return "[]", nil
+	}
+	data, err := json.Marshal(s)
+	return string(data), err
 }
 
 // Scan 是“取”：把数据库里读出来的值还原回 StringList。
@@ -27,7 +33,21 @@ func (s StringList) Value() (driver.Value, error) {
 // 提示：需要 import "encoding/json" 和 "fmt"
 func (s *StringList) Scan(value any) error {
 	// TODO: 在这里补完
-	return nil
+	if value == nil {
+		*s = StringList{}
+		return nil
+	}
+
+	var data []byte
+	switch v := value.(type) {
+	case string:
+		data = []byte(v)
+	case []byte:
+		data = v
+	default:
+		return fmt.Errorf("StringList: 不支持的类型 %T", value)
+	}
+	return json.Unmarshal(data, s)
 }
 
 type Product struct {
