@@ -1,7 +1,11 @@
 package handler
 
 import (
+	"errors"
+	"net/http"
+
 	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
 )
 
 // Fail 是统一错误响应：所有 handler 出错都走这里，不要各写各的。
@@ -17,6 +21,12 @@ import (
 //     （需要 import "net/http"）
 func Fail(c *gin.Context, err error) {
 	// TODO: 在这里补完
-	_ = err
-	c.Status(500)
+	errors.Is(err, gorm.ErrRecordNotFound)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		c.JSON(http.StatusNotFound, gin.H{"detail": "resource not found"})
+		return
+	} else {
+		c.JSON(http.StatusInternalServerError, gin.H{"detail": "internal error"})
+	}
+
 }

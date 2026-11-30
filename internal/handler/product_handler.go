@@ -2,6 +2,7 @@ package handler
 
 import (
 	"agent-service-go/internal/service"
+	"net/http"
 
 	"github.com/gin-gonic/gin"
 )
@@ -24,6 +25,13 @@ func NewProductHandler(svc *service.ProductService) *ProductHandler {
 //   - 成功：c.JSON(http.StatusOK, products)，需要 import "net/http"
 func (h *ProductHandler) ListProducts(c *gin.Context) {
 	// TODO: 在这里补完
+
+	products, err := h.svc.ListProducts(c.Query("category"))
+	if err != nil {
+		return
+	}
+	c.JSON(http.StatusOK, products)
+
 }
 
 func (h *ProductHandler) RegisterRoutes(rg *gin.RouterGroup) {
