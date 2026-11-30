@@ -26,5 +26,12 @@ func NewProductRepository(db *gorm.DB) *ProductRepository {
 //   - return products, err
 func (r *ProductRepository) FindByCategory(category string) ([]model.Product, error) {
 	// TODO: 在这里补完
-	return nil, nil
+	var products []model.Product
+	q := r.db.Where("status = ?", "active")
+	if category != "" {
+		q = q.Where("category = ?", category)
+	}
+	err := q.Order("id ASC").Find(&products).Error
+	return products, err
+
 }
