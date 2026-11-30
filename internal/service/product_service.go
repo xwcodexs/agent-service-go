@@ -28,5 +28,13 @@ func NewProductService(repo ProductRepository) *ProductService {
 //   - return products, nil
 func (s *ProductService) ListProducts(category string) ([]model.Product, error) {
 	// TODO: 在这里补完
-	return nil, nil
+	var products []model.Product
+	products, err := s.repo.FindByCategory(category)
+	if err != nil {
+		return nil, err
+	}
+	if products == nil {
+		products = []model.Product{}
+	}
+	return products, nil
 }
