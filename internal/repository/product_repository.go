@@ -1,6 +1,9 @@
 package repository
 
 import (
+	"context"
+	"time"
+
 	"agent-service-go/internal/model"
 
 	"gorm.io/gorm"
@@ -8,24 +11,16 @@ import (
 
 type ProductRepository struct {
 	db *gorm.DB
+	// Delay 模拟一次查询的耗时（只用来演示串行/并发的时间差）；
+	// 正式查库时保持为 0。并发演示里把它设成 200ms。
+	Delay time.Duration
 }
 
 func NewProductRepository(db *gorm.DB) *ProductRepository {
 	return &ProductRepository{db: db}
 }
 
-// FindByCategory 查产品列表：永远只查上架的（status = active），
-// category 不为空时再按分类过滤，按 id 升序。
-//
-// TODO 练习 1（核心）：把函数体补完。对照讲义第 6 章的 FindByCategory，你在单文件版里写过一遍。
-// 提示：
-//   - 先声明 var products []model.Product（空篮子）
-//   - q := r.db.Where("status = ?", "active") 先把必查条件加上
-//   - category != "" 时再 q = q.Where("category = ?", category)
-//   - 最后 q.Order("id ASC").Find(&products).Error 才是真正执行查询的那一下
-//   - return products, err
 func (r *ProductRepository) FindByCategory(category string) ([]model.Product, error) {
-	// TODO: 在这里补完
 	var products []model.Product
 	q := r.db.Where("status = ?", "active")
 	if category != "" {
@@ -33,5 +28,23 @@ func (r *ProductRepository) FindByCategory(category string) ([]model.Product, er
 	}
 	err := q.Order("id ASC").Find(&products).Error
 	return products, err
+}
 
+// FindByCategoryContext 是 FindByCategory 的带 context 版本，并发查询用它。
+// Delay 大于 0 时先模拟耗时（演示用），期间 context 取消会提前返回错误。
+func (r *ProductRepository) FindByCategoryContext(ctx context.Context, category string) ([]model.Product, error) {
+	if r.Delay > 0 {
+		select {
+		case <-time.After(r.Delay):
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+	var products []model.Product
+	q := r.db.WithContext(ctx).Where("status = ?", "active")
+	if category != "" {
+		q = q.Where("category = ?", category)
+	}
+	err := q.Order("id ASC").Find(&products).Error
+	return products, err
 }
