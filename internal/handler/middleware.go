@@ -11,6 +11,15 @@ func ZapLogger(log *zap.Logger) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		start := time.Now()
 		c.Next()
+		// 第 9 章脚手架加的：handler 走 Fail 时会把真实错误记进 c.Errors，
+		// 这里统一打进日志——不然客户端只看到笼统的 500，服务端日志里也找不到
+		// 到底错在哪（比如超时的 context deadline exceeded 就藏在这里）。
+		if len(c.Errors) > 0 {
+			log.Error("request error",
+				zap.String("path", c.Request.URL.Path),
+				zap.String("error", c.Errors.String()),
+			)
+		}
 		log.Info("access",
 			zap.String("method", c.Request.Method),
 			zap.String("path", c.Request.URL.Path),

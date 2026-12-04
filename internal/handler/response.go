@@ -20,7 +20,10 @@ import (
 //   - 剩下的统一 c.JSON(http.StatusInternalServerError, gin.H{"detail": "internal error"})
 //     （需要 import "net/http"）
 func Fail(c *gin.Context, err error) {
-	// TODO: 在这里补完
+	// 第 9 章脚手架加的一行：把真实错误记进 gin 的错误列表，
+	// ZapLogger 中间件会把它打进日志（客户端看到的响应不变，仍是笼统的 detail）。
+	// 没有这一行，超时到底是不是 context deadline exceeded 就无从查证。
+	c.Error(err)
 	errors.Is(err, gorm.ErrRecordNotFound)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		c.JSON(http.StatusNotFound, gin.H{"detail": "resource not found"})
