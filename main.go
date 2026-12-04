@@ -3,6 +3,9 @@ package main
 import (
 	"fmt"
 	"log"
+	"os"
+	"strconv"
+	"time"
 
 	"agent-service-go/internal/config"
 	"agent-service-go/internal/handler"
@@ -55,6 +58,13 @@ func main() {
 	}
 
 	repo := repository.NewProductRepository(db)
+	// 第 9 章演示开关（脚手架已给好，不用你写）：默认不开启，服务行为和之前完全一样。
+	// 验收 TODO 2 时用环境变量开启：DEMO_DELAY_MS=3000 go run .
+	// 开启后每次查询会先模拟耗时 3000ms，用来验证 handler 的 2 秒超时能不能把请求掐断。
+	if ms, err := strconv.Atoi(os.Getenv("DEMO_DELAY_MS")); err == nil && ms > 0 {
+		repo.Delay = time.Duration(ms) * time.Millisecond
+		lg.Info("演示模式：已开启查询模拟耗时", zap.Int("delayMs", ms))
+	}
 	svc := service.NewProductService(repo)
 	h := handler.NewProductHandler(svc)
 
