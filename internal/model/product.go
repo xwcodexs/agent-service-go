@@ -50,11 +50,15 @@ func (s *StringList) Scan(value any) error {
 	return json.Unmarshal(data, s)
 }
 
+// 联合索引（第 10 章脚手架已给好，不用你写）：
+// 查询条件永远是 status = 'active' AND category = ?，所以给 (status, category) 建一个联合索引，
+// 顺序是 status 在前、category 在后——正好对应 WHERE 里两个条件的出现顺序。
+// AutoMigrate 会在建表时顺手建好它；换 MySQL 后用 EXPLAIN 验证 find_by_category 走不走这个索引（见 README 的 TODO 1 验收）。
 type Product struct {
 	ID          int64      `gorm:"primaryKey" json:"id"`
 	Name        string     `gorm:"size:200" json:"name"`
 	ClauseName  string     `gorm:"size:300" json:"clause_name"`
-	Category    string     `gorm:"size:50" json:"category"`
+	Category    string     `gorm:"size:50;index:idx_products_status_category,priority:2" json:"category"`
 	Insurer     string     `gorm:"size:120" json:"insurer"`
 	ImageURL    *string    `json:"image_url"`
 	Description *string    `json:"description"`
@@ -62,7 +66,7 @@ type Product struct {
 	MaxPremium  *float64   `json:"max_premium"`
 	TargetGroup *string    `gorm:"size:300" json:"target_group"`
 	Highlights  StringList `gorm:"type:text" json:"highlights"`
-	Status      string     `gorm:"size:30;default:active" json:"status"`
+	Status      string     `gorm:"size:30;default:active;index:idx_products_status_category,priority:1" json:"status"`
 }
 
 func (Product) TableName() string { return "products" }
