@@ -1,4 +1,14 @@
 server:
   port: 8080
 database:
+  # driver：sqlite（默认，什么都不用装就能跑）或 mysql（见 TODO 1）
+  driver: mysql
+  # sqlite 时用这个（就是原来的数据库文件名）
   dsn: insurance.db
+  # mysql 时用这个：只有 driver: mysql 时才读它。
+  # parseTime=True 别删——time.Time 字段靠它正确映射，不加必踩坑。
+  mysql_dsn: "root:password@tcp(192.168.150.101:3306)/insurance?charset=utf8mb4&parseTime=True&loc=Local"
+redis:
+  # 空着 = 不用缓存，项目照常跑（见 TODO 2/3）；
+  # 填 127.0.0.1:6379 = 接上本地 Redis。
+  addr: ""
