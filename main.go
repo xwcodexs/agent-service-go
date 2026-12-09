@@ -41,7 +41,7 @@ func main() {
 	if err != nil {
 		lg.Fatal("打开数据库失败", zap.Error(err))
 	}
-	if err := db.AutoMigrate(&model.Product{}); err != nil {
+	if err := db.AutoMigrate(&model.Product{}, &model.User{}); err != nil {
 		lg.Fatal("建表失败", zap.Error(err))
 	}
 
@@ -79,9 +79,21 @@ func main() {
 	svc := service.NewProductServiceWithCache(repo, pcache)
 	h := handler.NewProductHandler(svc)
 
+	// 登录模块接线（脚手架已给好，不用你写）：
+	// 链路和产品那条完全一样：repository → service → handler，
+	// 只是 service 多吃一个 jwtSecret（签 token 的钥匙，config.yaml 里配）。
+	userRepo := repository.NewUserRepository(db)
+	authSvc := service.NewAuthService(userRepo, cfg.JWTSecret)
+	authH := handler.NewAuthHandler(authSvc)
+
 	r := gin.New()
 	r.Use(handler.ZapLogger(lg), handler.ZapRecovery(lg))
-	h.RegisterRoutes(r.Group("/api/v1"))
+	v1 := r.Group("/api/v1")
+	h.RegisterRoutes(v1)
+	authH.RegisterRoutes(v1)
+	// /me 挂在 middleware 后面：没带有效 token 的请求到不了 Me，
+	// 带了的，middleware 会把 user_id 和 username 放进 context 再放行。
+	v1.GET("/me", handler.AuthMiddleware(cfg.JWTSecret), authH.Me)
 	lg.Info("server starting", zap.Int("port", cfg.ServerPort))
 	if err := r.Run(fmt.Sprintf(":%d", cfg.ServerPort)); err != nil {
 		lg.Fatal("启动失败", zap.Error(err))
@@ -121,6 +133,8 @@ func main() {
 //     填完之前 MySQL 分支不通，验收会失败；SQLite 分支已经是通的，
 //     所以没装 MySQL 也能先做 TODO 2、TODO 3。
 func openDatabase(cfg *config.Config) (*gorm.DB, error) {
+	// 第 10 章 TODO 1 已填完：先声明、后赋值，两个分支写的是同一个 db，
+	// 后面的连接池是公共部分，两个分支共用。
 	var db *gorm.DB
 	var err error
 	if cfg.DatabaseDriver == "mysql" {
@@ -129,15 +143,16 @@ func openDatabase(cfg *config.Config) (*gorm.DB, error) {
 		db, err = gorm.Open(sqlite.Open(cfg.DatabaseDSN), &gorm.Config{})
 	}
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("打开数据库失败：%w", err)
 	}
+	// 连接池三行（两个分支共用）：GORM 底层是 database/sql，
+	// 不显式设就用默认值（MaxOpenConns 不设 = 不限制，高并发下容易把库打满）。
 	sqlDB, err := db.DB()
 	if err != nil {
 		return nil, err
 	}
-	sqlDB.SetMaxOpenConns(50)
-	sqlDB.SetMaxIdleConns(10)
-	sqlDB.SetConnMaxLifetime(30 * time.Minute)
-
+	sqlDB.SetMaxOpenConns(50)                  // 最多同时开 50 条连接
+	sqlDB.SetMaxIdleConns(10)                  // 空闲时留 10 条备用
+	sqlDB.SetConnMaxLifetime(30 * time.Minute) // 连接最长活 30 分钟，防 MySQL 侧掐断后还拿着坏连接
 	return db, nil
 }
