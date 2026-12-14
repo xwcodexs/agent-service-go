@@ -85,12 +85,14 @@ func main() {
 	userRepo := repository.NewUserRepository(db)
 	authSvc := service.NewAuthService(userRepo, cfg.JWTSecret)
 	authH := handler.NewAuthHandler(authSvc)
+	premiumH := handler.NewPremiumHandler()
 
 	r := gin.New()
 	r.Use(handler.ZapLogger(lg), handler.ZapRecovery(lg))
 	v1 := r.Group("/api/v1")
 	h.RegisterRoutes(v1)
 	authH.RegisterRoutes(v1)
+	premiumH.RegisterRoutes(v1)
 	// /me 挂在 middleware 后面：没带有效 token 的请求到不了 Me，
 	// 带了的，middleware 会把 user_id 和 username 放进 context 再放行。
 	v1.GET("/me", handler.AuthMiddleware(cfg.JWTSecret), authH.Me)
