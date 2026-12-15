@@ -41,7 +41,7 @@ func main() {
 	if err != nil {
 		lg.Fatal("打开数据库失败", zap.Error(err))
 	}
-	if err := db.AutoMigrate(&model.Product{}, &model.User{}); err != nil {
+	if err := db.AutoMigrate(&model.Product{}, &model.User{}, &model.Policy{}); err != nil {
 		lg.Fatal("建表失败", zap.Error(err))
 	}
 
@@ -86,6 +86,8 @@ func main() {
 	authSvc := service.NewAuthService(userRepo, cfg.JWTSecret)
 	authH := handler.NewAuthHandler(authSvc)
 	premiumH := handler.NewPremiumHandler()
+	policyRepo := repository.NewPolicyRepository(db)
+	policyH := handler.NewPolicyHandler(service.NewPolicyService(policyRepo, repo))
 
 	r := gin.New()
 	r.Use(handler.ZapLogger(lg), handler.ZapRecovery(lg))
@@ -93,6 +95,7 @@ func main() {
 	h.RegisterRoutes(v1)
 	authH.RegisterRoutes(v1)
 	premiumH.RegisterRoutes(v1)
+	policyH.RegisterRoutes(v1, cfg.JWTSecret)
 	// /me 挂在 middleware 后面：没带有效 token 的请求到不了 Me，
 	// 带了的，middleware 会把 user_id 和 username 放进 context 再放行。
 	v1.GET("/me", handler.AuthMiddleware(cfg.JWTSecret), authH.Me)
