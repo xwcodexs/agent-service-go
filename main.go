@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"log"
 	"os"
@@ -10,6 +11,7 @@ import (
 	"agent-service-go/internal/cache"
 	"agent-service-go/internal/config"
 	"agent-service-go/internal/handler"
+	"agent-service-go/internal/job"
 	"agent-service-go/internal/logger"
 	"agent-service-go/internal/model"
 	"agent-service-go/internal/repository"
@@ -87,7 +89,8 @@ func main() {
 	authH := handler.NewAuthHandler(authSvc)
 	premiumH := handler.NewPremiumHandler()
 	policyRepo := repository.NewPolicyRepository(db)
-	policyH := handler.NewPolicyHandler(service.NewPolicyService(policyRepo, repo))
+	policySvc := service.NewPolicyService(policyRepo, repo)
+	policyH := handler.NewPolicyHandler(policySvc)
 	claimH := handler.NewClaimHandler(service.NewClaimService(repository.NewClaimRepository(db), policyRepo))
 
 	r := gin.New()
@@ -102,6 +105,7 @@ func main() {
 	// 带了的，middleware 会把 user_id 和 username 放进 context 再放行。
 	v1.GET("/me", handler.AuthMiddleware(cfg.JWTSecret), authH.Me)
 	lg.Info("server starting", zap.Int("port", cfg.ServerPort))
+	go job.NewExpiryJob(policySvc, time.Hour).Run(context.Background())
 	if err := r.Run(fmt.Sprintf(":%d", cfg.ServerPort)); err != nil {
 		lg.Fatal("启动失败", zap.Error(err))
 	}
