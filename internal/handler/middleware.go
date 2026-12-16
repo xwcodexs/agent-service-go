@@ -2,6 +2,8 @@ package handler
 
 import (
 	"agent-service-go/internal/auth"
+	"encoding/hex"
+	"math/rand"
 	"net/http"
 	"strings"
 	"time"
@@ -19,11 +21,13 @@ func ZapLogger(log *zap.Logger) gin.HandlerFunc {
 		// 到底错在哪（比如超时的 context deadline exceeded 就藏在这里）。
 		if len(c.Errors) > 0 {
 			log.Error("request error",
+				zap.String("request_id", c.GetString("request_id")),
 				zap.String("path", c.Request.URL.Path),
 				zap.String("error", c.Errors.String()),
 			)
 		}
 		log.Info("access",
+			zap.String("request_id", c.GetString("request_id")),
 			zap.String("method", c.Request.Method),
 			zap.String("path", c.Request.URL.Path),
 			zap.Int("status", c.Writer.Status()),
@@ -95,6 +99,33 @@ func AuthMiddleware(secret string) gin.HandlerFunc {
 		}
 		c.Set("user_id", claims.UserID)
 		c.Set("username", claims.Username)
+		c.Next()
+
+	}
+}
+
+// RequestID 给每个请求编一个号：前端带了 X-Request-ID 就用它的，
+// 没带就自己生成一个。号码塞进 c、也写回响应头，日志里带上它，
+// 出问题时拿这个号能把一次请求的日志全捞出来。
+// TODO 1（核心）：把函数体补完。方向：
+//  1. 先 c.GetHeader("X-Request-ID") 读前端带的。
+//  2. 为空就生成：crypto/rand 读 8 个随机字节，hex.EncodeToString
+//     编成 16 位十六进制字符串。
+//  3. c.Set("request_id", id) 塞进档案袋（和 user_id 一个套路），
+//     c.Header("X-Request-ID", id) 写回响应头让前端也能拿到。
+//  4. 最后 c.Next() 放行——中间件不 Next，后面的 handler 永远不执行。
+//     这个中间件要挂在 ZapLogger 前面，为什么？想想日志里
+//     request_id 是谁、在什么时候读的。
+func RequestID() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		header := c.GetHeader("X-Request-ID")
+		if header == "" {
+			b := make([]byte, 8)              // 8 个空字节的切片
+			rand.Read(b)                      // 往里填随机数
+			header = hex.EncodeToString(b)
+		}
+		c.Set("request_id", header)
+		c.Header("X-Request-ID", header)
 		c.Next()
 
 	}
