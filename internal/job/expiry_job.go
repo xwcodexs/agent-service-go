@@ -2,10 +2,11 @@ package job
 
 import (
 	"context"
-	"log"
 	"time"
 
 	"agent-service-go/internal/service"
+
+	"go.uber.org/zap"
 )
 
 // ExpiryJob 定时扫描过期保单。main.go 里用 go 启动它，
@@ -13,10 +14,14 @@ import (
 type ExpiryJob struct {
 	svc      *service.PolicyService
 	interval time.Duration
+	// TODO 2：加一个 log *zap.Logger 字段，构造函数多收一个参数存进来，
+	// scan 里的 log.Printf 换成 j.log.Error / j.log.Info 带字段。
+	// main.go 那边把现成的 lg 传进来（README 有改法）。
+	log *zap.Logger
 }
 
-func NewExpiryJob(svc *service.PolicyService, interval time.Duration) *ExpiryJob {
-	return &ExpiryJob{svc: svc, interval: interval}
+func NewExpiryJob(svc *service.PolicyService, interval time.Duration, log *zap.Logger) *ExpiryJob {
+	return &ExpiryJob{svc: svc, interval: interval, log: log}
 }
 
 // Run 先立刻扫一遍，然后每隔 interval 扫一遍，直到 ctx 被取消。
@@ -48,10 +53,10 @@ func (j *ExpiryJob) scan(ctx context.Context) {
 	today := time.Now().Format("2006-01-02")
 	n, err := j.svc.ExpirePolicies(ctx, today)
 	if err != nil {
-		log.Printf("过期扫描出错: %v", err)
+		j.log.Error("过期扫描出错", zap.Error(err))
 		return
 	}
 	if n > 0 {
-		log.Printf("过期扫描: %d 张保单已过期", n)
+		j.log.Info("过期扫描完成", zap.Int("expired", n))
 	}
 }
