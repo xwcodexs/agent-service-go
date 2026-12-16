@@ -18,6 +18,7 @@ type PolicyRepository interface {
 	ListByUser(ctx context.Context, userID int64) ([]model.Policy, error)
 	FindByIDAndUser(ctx context.Context, id, userID int64) (*model.Policy, error)
 	Update(ctx context.Context, p *model.Policy) error
+	FindActiveExpiredBefore(ctx context.Context, date string) ([]model.Policy, error)
 }
 
 type ProductFinder interface {
@@ -39,6 +40,7 @@ var (
 const (
 	PolicyStatusActive    = "保障中"
 	PolicyStatusCancelled = "已退保"
+	PolicyStatusExpired   = "已过期"
 )
 
 // CreatePolicyInput 是下单要的输入。注意里面没有价格、没有险种——
@@ -148,5 +150,42 @@ func (s *PolicyService) CancelPolicy(ctx context.Context, userID, policyID int64
 	user.Status = PolicyStatusCancelled
 	s.policies.Update(ctx, user)
 	return user, nil
+
+}
+
+// ExpirePolicies 把到期未退保的保单批量改成已过期，返回改了几张。
+// TODO 1（核心）：把函数体补完。方向：
+//  1. today 是 "2006-01-02" 格式的日期字符串。哪些单算过期？
+//     状态是保障中、且 end_date 在 today 之前的。
+//     查这批单用 repository 的哪个方法（脚手架已给好）？
+//  2. 逐张改状态、落库。中间某张 Update 失败怎么办——
+//     全部停下，还是跳过这张继续、最后把错误带回去？想想定时任务
+//     的性质：明天还会再扫一遍，漏一张明天补得上。
+//  3. 已退保的单 end_date 也可能在过去，为什么不能动它？
+//     状态机里已退保是终态，过期这条边只从保障中出发。
+func (s *PolicyService) ExpirePolicies(ctx context.Context, today string) (int, error) {
+	policies, err := s.policies.FindActiveExpiredBefore(ctx, today)
+	if err != nil {
+		return 0, err
+	}
+	var errs []error
+	for i := range policies {
+		if policies[i].Status == PolicyStatusActive {
+			if policies[i].EndDate < today {
+				policies[i].Status = PolicyStatusExpired
+				err := s.policies.Update(ctx, &policies[i])
+				if err != nil {
+					errs = append(errs, err)
+					continue
+				}
+			}
+		}
+
+	}
+	if len(errs) > 0 {
+		return len(policies), errors.Join(errs...)
+	}
+	return len(policies), nil
+
 
 }
