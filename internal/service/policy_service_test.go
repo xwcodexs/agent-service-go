@@ -56,6 +56,16 @@ func (f *fakePolicyRepo) FindByIDAndUser(_ context.Context, id, userID int64) (*
 
 func (f *fakePolicyRepo) Update(_ context.Context, p *model.Policy) error { return nil }
 
+func (f *fakePolicyRepo) FindActiveExpiredBefore(_ context.Context, date string) ([]model.Policy, error) {
+	out := []model.Policy{}
+	for _, p := range f.policies {
+		if p.Status == PolicyStatusActive && p.EndDate < date {
+			out = append(out, *p)
+		}
+	}
+	return out, nil
+}
+
 type fakeProductFinder struct{}
 
 func (fakeProductFinder) FindByID(_ context.Context, id int64) (*model.Product, error) {
@@ -210,5 +220,21 @@ func TestCancelOthersPolicy(t *testing.T) {
 	}
 	if _, err := svc.CancelPolicy(context.Background(), 8, p.ID); !errors.Is(err, ErrPolicyNotFound) {
 		t.Fatalf("退别人的单 err = %v, want ErrPolicyNotFound", err)
+	}
+}
+
+func TestExpirePolicies(t *testing.T) {
+	svc, repo := newPolicyServiceForTest()
+	repo.policies = []*model.Policy{
+		{ID: 1, Status: PolicyStatusActive, EndDate: "2026-12-01"},    // 到期，应过期
+		{ID: 2, Status: PolicyStatusActive, EndDate: "2027-12-01"},    // 没到期，不动
+		{ID: 3, Status: PolicyStatusCancelled, EndDate: "2026-12-01"}, // 已退保终态，不动
+	}
+	n, err := svc.ExpirePolicies(context.Background(), "2026-12-16")
+	if err != nil {
+		t.Fatalf("ExpirePolicies err = %v", err)
+	}
+	if n != 1 {
+		t.Fatalf("expired = %d, want 1", n)
 	}
 }
