@@ -144,11 +144,13 @@ func (s *PolicyService) CancelPolicy(ctx context.Context, userID, policyID int64
 	if err != nil {
 		return nil, ErrPolicyNotFound
 	}
-	if user.Status == PolicyStatusCancelled {
+	if user.Status != PolicyStatusActive {
 		return nil, ErrInvalidTransition
 	}
 	user.Status = PolicyStatusCancelled
-	s.policies.Update(ctx, user)
+	if err := s.policies.Update(ctx, user); err != nil {
+		return nil, err
+	}
 	return user, nil
 
 }
