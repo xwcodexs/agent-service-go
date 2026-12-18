@@ -28,8 +28,8 @@ type Policy struct {
 	Years          int       `json:"years"`
 	Premium        int       `json:"premium"`
 	StartDate      string    `gorm:"size:10" json:"start_date"`
-	EndDate        string    `gorm:"size:10" json:"end_date"`
-	Status         string    `gorm:"size:20;default:保障中" json:"status"`
+	EndDate        string    `gorm:"size:10;index:idx_policies_status_end_date,priority:2" json:"end_date"`
+	Status         string    `gorm:"size:20;default:保障中;index:idx_policies_status_end_date,priority:1" json:"status"`
 	IdempotencyKey string    `gorm:"size:100;uniqueIndex:idx_user_idem,priority:2" json:"-"`
 	CreatedAt      time.Time `json:"created_at"`
 	UpdatedAt      time.Time `json:"updated_at"`
