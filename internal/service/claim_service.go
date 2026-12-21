@@ -36,6 +36,7 @@ type PolicyFinder interface {
 type ClaimService struct {
 	claims   ClaimRepository
 	policies PolicyFinder
+	notifier ClaimReviewedNotifier
 }
 
 func NewClaimService(claims ClaimRepository, policies PolicyFinder) *ClaimService {
@@ -108,12 +109,14 @@ func (s *ClaimService) ReviewClaim(ctx context.Context, claimID int64, approved 
 		if err := s.claims.Update(ctx, claim); err != nil {
 			return nil, err
 		}
+		s.publishReviewed(ctx, claim)
 		return claim, nil
 	}
 	claim.Status = ClaimStatusRejected
 	if err := s.claims.Update(ctx, claim); err != nil {
 		return nil, err
 	}
+	s.publishReviewed(ctx, claim)
 	return claim, nil
 
 }
