@@ -1,0 +1,10 @@
+server:
+  port: 8080
+database:
+  driver: mysql
+  dsn: "insurance.db"
+  mysql_dsn: "root:你的密码@tcp(mysql:3306)/insurance?charset=utf8mb4&parseTime=True&loc=Local"
+redis:
+  addr: "redis:6379"
+jwt:
+  secret: "改成你自己的"

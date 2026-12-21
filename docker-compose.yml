@@ -1,0 +1,70 @@
+# TODO 2：compose 编排三个服务 app / mysql / redis。方向：
+# app：build 当前目录，端口映射 8081:8080（你的8080被Tomcat占）
+#   把 config.docker.yaml 挂到容器 /app/config.yaml
+#   depends_on mysql 和 redis
+# mysql：镜像 mysql:8.0，环境变量设 root 密码和库名 insurance
+#   数据目录 /var/lib/mysql 挂命名卷 mysql-data
+# redis：镜像 redis:7-alpine
+# 想一想：app 的 config 里 DSN 主机名写什么？为什么？
+
+services:
+  app:
+    build: .
+    container_name: insurance-app
+    ports:
+      - "8081:8080"                     # 宿主机 8081 -> 容器 8080
+    volumes:
+      - ./config.docker.yaml:/app/config.yaml:ro
+    depends_on:
+      mysql:
+        condition: service_healthy       # 等 MySQL 真正就绪，不只是启动
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - backend
+
+  mysql:
+    image: mysql:8.0
+    container_name: insurance-mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: change-me
+      MYSQL_DATABASE: insurance
+      TZ: Asia/Shanghai
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-pchange-me"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 30s                  # MySQL 首次初始化慢，给足时间
+    restart: unless-stopped
+    networks:
+      - backend
+
+  redis:
+    image: redis:7-alpine
+    container_name: insurance-redis
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+    networks:
+      - backend
+
+volumes:
+  mysql-data:                            # 命名卷，Docker 管理，docker compose down 不丢
+  redis-data:
+
+networks:
+  backend:
+    driver: bridge
