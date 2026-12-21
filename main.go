@@ -1,11 +1,13 @@
 package main
 
 import (
+	"agent-service-go/internal/notify"
 	"context"
 	"fmt"
 	"log"
 	"os"
 	"strconv"
+	"strings"
 	"time"
 
 	"agent-service-go/internal/cache"
@@ -91,7 +93,9 @@ func main() {
 	policyRepo := repository.NewPolicyRepository(db)
 	policySvc := service.NewPolicyService(policyRepo, repo)
 	policyH := handler.NewPolicyHandler(policySvc)
-	claimH := handler.NewClaimHandler(service.NewClaimService(repository.NewClaimRepository(db), policyRepo))
+	//claimH := handler.NewClaimHandler(service.NewClaimService(repository.NewClaimRepository(db), policyRepo))
+	claimSvc := service.NewClaimService(repository.NewClaimRepository(db), policyRepo)
+	claimH := handler.NewClaimHandler(claimSvc)
 
 	r := gin.New()
 	r.Use(handler.RequestID(), handler.ZapLogger(lg), handler.ZapRecovery(lg))
@@ -106,6 +110,17 @@ func main() {
 	v1.GET("/me", handler.AuthMiddleware(cfg.JWTSecret), authH.Me)
 	lg.Info("server starting", zap.Int("port", cfg.ServerPort))
 	go job.NewExpiryJob(policySvc, time.Hour, lg).Run(context.Background())
+	if brokers := os.Getenv("KAFKA_BROKERS"); brokers != "" {
+		list := strings.Split(brokers, ",")
+		pub := notify.NewKafkaPublisher(list)
+		defer pub.Close()
+		claimSvc.SetNotifier(pub)
+		src := notify.NewKafkaSource(list)
+		defer src.Close()
+		consumer := notify.NewConsumer(src, notify.NewLogNotifier(lg).Handle, lg)
+		go consumer.Run(context.Background())
+		lg.Info("Kafka 通知已开启", zap.String("brokers", brokers))
+	}
 	if err := r.Run(fmt.Sprintf(":%d", cfg.ServerPort)); err != nil {
 		lg.Fatal("启动失败", zap.Error(err))
 	}
